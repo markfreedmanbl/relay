@@ -631,3 +631,179 @@
     max-width: 125px;
   }
 }
+#shortcuts {
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 0;
+  width: min(510px, 94vw);
+  max-height: 89dvh;
+  color: var(--ink-85-14);
+  background: var(--paper-0-0);
+  box-shadow: 0 20px 70px var(--teal-84-46a20);
+}
+#shortcuts[open] {
+  animation: open 0.23s ease-out;
+}
+#shortcuts::backdrop {
+  background: var(--teal-84-40a35);
+  backdrop-filter: blur(5px);
+}
+.key-guide {
+  padding: var(--space-20);
+}
+.key-guide .heading {
+  gap: var(--space-10);
+  margin-bottom: var(--space-12);
+}
+.key-guide .heading > svg {
+  color: var(--accent);
+  width: 22px;
+  height: 22px;
+}
+.key-group h3 {
+  font-size: 13px;
+  color: var(--accent);
+  margin: var(--space-16) 0 var(--space-4);
+}
+.key-group > div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+  align-items: center;
+  border-bottom: 1px solid var(--border);
+  min-height: 36px;
+  font-size: 13px;
+}
+.key-group > div > div {
+  display: flex;
+  gap: var(--space-4);
+}
+.key-group kbd {
+  min-width: 24px;
+  text-align: center;
+  box-shadow: 0 1px var(--border);
+  font-size: 12px;
+  color: var(--ink-62-7);
+}
+.key-guide p {
+  margin-bottom: 0;
+}
+.slot {
+  color: var(--accent);
+  background: var(--soft);
+  font-weight: 620;
+  font-size: 12px;
+  border-radius: 6px;
+  min-width: 21px;
+  text-align: center;
+  line-height: 23px;
+  cursor: grab;
+}
+.chat-grid .conversation:focus-within {
+  border-color: var(--teal-37-83);
+}
+@container (min-width:720px) {
+  .chat-grid:is([data-count="5"], [data-count="6"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(170px, 1fr));
+  }
+  .chat-grid[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(170px, 1fr));
+  }
+  .chat-grid[data-count="3"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 760px) {
+  .multi .chat-grid:is([data-count="4"], [data-count="5"], [data-count="6"]) {
+    gap: var(--space-8);
+  }
+  .multi .chat-head {
+    gap: var(--space-6);
+    padding: var(--space-7) var(--space-6) var(--space-5) var(--space-10);
+  }
+  .multi .chat-head button + button {
+    margin-left: calc(-1 * var(--space-6));
+  }
+  .multi .chat-head img {
+    width: 19px;
+    height: 19px;
+  }
+  .multi .chat-head .chat-icon {
+    width: 24px;
+  }
+  .multi .chat-head .meta {
+    font-size: 11px;
+    margin-top: 0;
+  }
+  .multi .chat-info {
+    padding: 0 var(--space-6) var(--space-4) var(--space-10);
+  }
+  .multi .chat-info .chat-action {
+    padding: var(--space-4);
+    font-size: 11px;
+  }
+  .multi .chat-info .chat-action svg {
+    width: 13px;
+  }
+  .multi .conversation .compose {
+    margin: var(--space-5) var(--space-9) var(--space-8);
+    padding: var(--space-3);
+  }
+  .multi .conversation .compose textarea {
+    padding: var(--space-6);
+    font-size: 13px;
+    min-height: 32px;
+    max-height: 56px;
+  }
+  .multi .conversation .compose button {
+    padding: var(--space-7);
+  }
+  .multi .scroll-log {
+    padding: var(--space-10) var(--space-12);
+  }
+  .multi .chat-line {
+    margin-bottom: var(--space-8);
+  }
+  .multi .bubble,
+  .multi .bubble p,
+  .multi .bubble li {
+    font-size: 13px;
+  }
+  .multi .chat-line:last-child {
+    margin-bottom: 0;
+  }
+}
+@media (min-width: 760px) and (max-height: 740px) {
+  .multi .workspace-chats {
+    gap: var(--space-7);
+    padding-bottom: var(--space-7);
+  }
+  .multi .boardbar {
+    padding-top: var(--space-5);
+  }
+  .multi .shared {
+    padding-block: var(--space-6);
+  }
+  .multi .shareline {
+    margin-bottom: var(--space-3);
+  }
+  .multi .shared .compose {
+    padding: var(--space-3);
+  }
+  .multi .shared .compose textarea {
+    max-height: 44px;
+  }
+  .multi .shared p {
+    margin: 0;
+  }
+  .multi .chat-head .meta {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #shortcuts[open] {
+    animation: none;
+  }
+}

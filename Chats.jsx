@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import "./chats.css";
 const drafts = new Map();
+const LIMIT = 6;
 function useSetting(key, initial) {
   const [value, set] = useState(() => {
     try {
@@ -289,7 +290,26 @@ export default function Chats({
   ]);
   const [active, selectBoard] = useSetting("relay.currentBoard", "main");
   const current = boards.find((b) => b.id === active) || boards[0];
-  const { members, excluded } = current;
+  const members = current.members.slice(0, LIMIT),
+    excluded = current.excluded;
+  // Split larger boards saved by earlier builds without dropping their chats.
+  useEffect(() => {
+    if (boards.some((b) => b.members.length > LIMIT))
+      saveBoards((old) =>
+        old.flatMap((b) =>
+          Array.from(
+            { length: Math.max(1, Math.ceil(b.members.length / LIMIT)) },
+            (_, i) => ({
+              ...b,
+              id: i ? b.id + "-part-" + i : b.id,
+              name: i ? b.name + " " + (i + 1) : b.name,
+              members: b.members.slice(i * LIMIT, (i + 1) * LIMIT),
+            }),
+          ),
+        ),
+      );
+  }, []);
+
   const [naming, renameBoard] = useState(false);
   function setField(field, value) {
     saveBoards((old) =>
@@ -365,6 +385,12 @@ export default function Chats({
     collapse(false);
     report("");
   }, [board, chosen]);
+  useEffect(() => {
+    if (board && members.length === LIMIT) {
+      collapse(true);
+      list(false);
+    }
+  }, [board, members.length, current.id]);
   const all = Object.fromEntries(sessions.map((x) => [x.id, x]));
   const title = (x) => cardTitle(x, meta);
   const shown = sessions
@@ -422,7 +448,17 @@ export default function Chats({
   }, [revision]);
   useEffect(() => {
     function key(e) {
-      if (document.querySelector(".modal") || !board) return;
+      if (document.querySelector(".modal,dialog[open]") || !board) return;
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && /^[1-6]$/.test(e.key)) {
+        const card = document.querySelectorAll(".chat-grid .conversation")[
+          Number(e.key) - 1
+        ];
+        if (card) {
+          e.preventDefault();
+          (card.querySelector("textarea") || card).focus();
+        }
+        return;
+      }
       if (
         (e.metaKey || e.ctrlKey) &&
         e.shiftKey &&
@@ -524,7 +560,12 @@ export default function Chats({
   }
   function add(id, before) {
     if (!all[id] || id === before || broadcasting) return;
+    if (!members.includes(id) && members.length >= LIMIT) {
+      notify("Board full · Remove a chat or create another board");
+      return;
+    }
     saveMembers((m) => {
+      if (!m.includes(id) && m.length >= LIMIT) return m;
       const rest = m.filter((x) => x !== id);
       const i = m.indexOf(before);
       rest.splice(i < 0 ? rest.length : i, 0, id);
@@ -562,6 +603,7 @@ export default function Chats({
     return (
       <section
         className="conversation"
+        tabIndex={-1}
         key={id}
         onDrop={(e) => board && drop(e, id)}
       >
@@ -570,7 +612,14 @@ export default function Chats({
           draggable={board}
           onDragStart={(e) => dragStart(e, id)}
         >
-          {board && <GripVertical className="grip" />}
+          {board && (
+            <span
+              className="slot"
+              title={"Focus chat · ⌘" + (ids.indexOf(id) + 1)}
+            >
+              {ids.indexOf(id) + 1}
+            </span>
+          )}
           {x && <Logo agent={x.agent} />}
           <div className="grow">
             {editing === id ? (
@@ -908,7 +957,7 @@ export default function Chats({
                   >
                     {boards.map((b) => (
                       <option key={b.id} value={b.id}>
-                        {b.name} ({b.members.length})
+                        {b.name} ({b.members.length}/6)
                       </option>
                     ))}
                   </select>
@@ -973,6 +1022,7 @@ export default function Chats({
           </div>
           <div
             className={"chat-grid" + (hover ? " drag-over" : "")}
+            data-count={ids.length}
             onDragOver={(e) => {
               if (board) {
                 e.preventDefault();
@@ -994,7 +1044,7 @@ export default function Chats({
                 </h2>
                 <p>
                   {board
-                    ? "Drag sessions here or use the plus beside a chat. Each chat keeps its own history and controls."
+                    ? "Drag up to six sessions here or use the plus beside a chat. Each chat keeps its own history and controls."
                     : "Send a task to Codex or Claude Code, or connect a computer to find existing chats."}
                 </p>
                 <div className="choices">
@@ -1034,7 +1084,7 @@ export default function Chats({
                   {ready.length} of {ids.length} recipients
                 </b>
                 <span>
-                  {waiting ? waiting + " will queue" : "⌘ ⇧ B to focus"}
+                  {waiting > 0 && waiting + " will queue · "}⌘ ⇧ B to focus
                 </span>
               </div>
               <Composer

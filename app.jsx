@@ -1,4 +1,6 @@
 import Chats from "./Chats";
+import Shortcuts, { toggleGuide } from "./Shortcuts";
+import { Keyboard } from "lucide-react";
 import { PanelsTopLeft, MessagesSquare } from "lucide-react";
 const B = "Chat board";
 import Devices from "./Bridge";
@@ -155,6 +157,13 @@ function App() {
       4000,
     );
     const key = (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "/" || e.code === "Slash")) {
+        e.preventDefault();
+        if (!e.repeat) toggleGuide();
+        return;
+      }
+      if (document.getElementById("shortcuts")?.open) return;
+
       if (e.metaKey && e.key === "n") {
         e.preventDefault();
         show({ type: "New session", agent: "Codex" });
@@ -383,6 +392,10 @@ function App() {
           ))}
         </nav>
         <div className="bottom">
+          <button onClick={toggleGuide} aria-keyshortcuts="Meta+/">
+            <Keyboard />
+            Shortcuts<kbd>⌘ /</kbd>
+          </button>
           {nav(C)}
           <button className="profile" onClick={() => go(C)}>
             <span className="avatar">{display.slice(0, 1).toUpperCase()}</span>
@@ -632,6 +645,7 @@ function App() {
           </article>
         )}
       </main>
+      <Shortcuts />
       {notice && <Flash message={notice} />}
       {dialog && (
         <Modal

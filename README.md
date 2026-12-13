@@ -17,13 +17,13 @@ npm run desktop
 
 Build a local Apple silicon application with npm run mac. The result is dist/Relay-darwin-arm64/Relay.app. Distribution via Developer ID signing and Apple notarization is a separate step. The optional native glass module is installed in the packaging stage.
 
-Use ⌘N to start work, ⌘K to search and ⌘, for Connections. The desktop service binds to loopback on port 43317 and accepts requests with a per-launch app key. Session state lives in the application support folder. Stop running sessions before quitting.
+Choose **Shortcuts** in the sidebar or press **⌘/** to search the keyboard guide. Use ⌘N to start work, ⌘K to search and ⌘, for Connections. The desktop service binds to loopback on port 43317 and accepts requests with a per-launch app key. Session state lives in the application support folder. Stop running sessions before quitting.
 
 ## Chat and session management
 
 **Sessions** combines local conversations and chats from online paired computers. Search by title, repository, agent or device. Pin frequent chats, rename them or archive them without deleting provider history. Select a conversation to see its messages and activity, inspect changes or send a follow-up. Enter sends and Shift+Enter inserts a line break. A running agent accepts one queued message. It runs after success and is cancelled if the preceding task stops or fails.
 
-**Chat board** puts several conversations side by side. Drag sessions from the list or use the plus button. Drag a card by its header to reorder. Create named boards with the plus beside the board selector. Removing a card or clearing a board leaves the agents running. Each chat has its own message field. Click a recipient checkbox to exclude a chat from shared prompts.
+**Chat board** puts up to six conversations side by side. At six chats the list collapses to give the board more room. The panel button brings it back. Press ⌘1 through ⌘6 to focus a numbered chat. Drag sessions from the list or use the plus button. Drag a card by its header to reorder. Create named boards with the plus beside the board selector. Removing a card or clearing a board leaves the agents running. Each chat has its own message field. Click a recipient checkbox to exclude a chat from shared prompts.
 
 Press **⌘⇧B** on a board to focus the shared composer and **⌘Enter** to send to checked, available sessions. Use Ctrl instead of Command on other platforms. Read-only, offline and already queued chats are skipped. Saved sessions require confirmation before resuming in their original project directories. Review the recipient count before sending. Avoid asking multiple agents to edit the same files concurrently.
 
