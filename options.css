@@ -1,0 +1,125 @@
+.turn-controls,
+.image-strip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.turn-controls input[hidden] {
+  display: none;
+}
+.turn-tools {
+  min-width: 0;
+  flex: none;
+}
+.turn-controls select,
+.turn-controls button,
+.turn-tools > input {
+  width: auto;
+  min-width: 0;
+  font: 500 12px var(--sans);
+  color: var(--slate);
+  border: 0;
+  background: transparent;
+  padding: var(--space-6);
+  border-radius: var(--space-7);
+  box-shadow: none;
+  text-overflow: ellipsis;
+  height: 30px;
+}
+.turn-controls button {
+  flex: none;
+}
+.turn-controls select:hover,
+.turn-controls button:hover,
+.turn-controls select:focus-visible {
+  background: var(--soft);
+  color: var(--accent);
+}
+.turn-tools > input {
+  width: 100%;
+  background: var(--soft);
+}
+.image-strip button {
+  position: relative;
+  padding: var(--space-4);
+}
+.image-strip img {
+  width: 44px;
+  height: 40px;
+  border-radius: var(--space-6);
+  object-fit: cover;
+}
+.image-strip svg {
+  position: absolute;
+  top: 0;
+  right: 0;
+  background: var(--paper);
+  border-radius: 50%;
+}
+.turn-box {
+  flex: none;
+  margin: 0 var(--space-14) var(--space-10);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: auto;
+  max-height: 54%;
+}
+.turn-box:focus-within {
+  border-color: var(--accent);
+}
+.conversation .turn-box .compose,
+.multi .conversation .turn-box .compose {
+  margin: 0;
+  border: none;
+  box-shadow: none;
+}
+.turn-box .turn-tools {
+  padding: 0 var(--space-6) var(--space-4);
+}
+.multi .turn-box {
+  margin: 0 var(--space-8) var(--space-6);
+}
+.multi .turn-controls select {
+  padding: var(--space-3);
+  font-size: 11px;
+  height: 26px;
+}
+.shared .turn-tools {
+  display: flex;
+  flex-wrap: wrap;
+}
+.shared .turn-controls button {
+  color: var(--accent);
+}
+.chat-line .turn-caption {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.thread .chat-icon {
+  width: 30px;
+}
+.shared-box {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.shared-box .compose {
+  flex: 1;
+  min-width: min(235px, 100%);
+}
+.shared-box .turn-tools {
+  order: -1;
+  max-width: 100%;
+}
+.session-servers {
+  max-height: 25%;
+  overflow: auto;
+  background: var(--soft);
+  padding: var(--space-10) var(--space-16);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

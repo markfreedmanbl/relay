@@ -1,3 +1,4 @@
+import { AgentOptions, useImages } from "./Options";
 import React, {
   useState,
   useEffect,
@@ -70,11 +71,26 @@ function Badge({ status }) {
     </span>
   );
 }
-function Composer({ id, label, busy, running, send, shared, box }) {
+function Composer({
+  id,
+  label,
+  busy,
+  running,
+  send,
+  shared,
+  box,
+  agent,
+  settings,
+  change,
+  models,
+}) {
+  const upload = useImages();
+  busy = busy || upload.busy;
   const [draft, write] = useState(() => drafts.get(id) || "");
   const submit = async () => {
     if (busy || !draft.trim()) return;
-    if (await send(draft.trim())) {
+    if (await send(draft.trim(), upload.images)) {
+      upload.set([]);
       if (drafts.get(id) === draft) {
         drafts.delete(id);
         write("");
@@ -82,56 +98,63 @@ function Composer({ id, label, busy, running, send, shared, box }) {
     }
   };
   return (
-    <div className={"compose" + (shared ? " broadcast" : "")}>
-      <textarea
-        ref={box}
-        aria-label={label}
-        value={draft}
-        rows={1}
-        maxLength={20000}
-        placeholder={label}
-        onChange={(e) => {
-          drafts.set(id, e.target.value);
-          write(e.target.value);
-        }}
-        onKeyDown={(e) => {
-          if (
-            e.key === "Enter" &&
-            !e.nativeEvent.isComposing &&
-            !e.shiftKey &&
-            (!shared || e.metaKey || e.ctrlKey)
-          ) {
-            e.preventDefault();
-            submit();
+    <div className={shared ? "shared-box" : "turn-box"} {...upload.handlers}>
+      <div className={"compose" + (shared ? " broadcast" : "")}>
+        <textarea
+          ref={box}
+          aria-label={label}
+          value={draft}
+          rows={1}
+          maxLength={20000}
+          placeholder={label}
+          onChange={(e) => {
+            drafts.set(id, e.target.value);
+            write(e.target.value);
+          }}
+          onKeyDown={(e) => {
+            if (
+              e.key === "Enter" &&
+              !e.nativeEvent.isComposing &&
+              !e.shiftKey &&
+              (!shared || e.metaKey || e.ctrlKey)
+            ) {
+              e.preventDefault();
+              submit();
+            }
+          }}
+        />
+        <button
+          disabled={busy || !draft.trim()}
+          aria-label={
+            shared
+              ? "Send to all"
+              : running
+                ? "Queue follow-up"
+                : "Send message"
           }
-        }}
-      />
-      <button
-        disabled={busy || !draft.trim()}
-        aria-label={
-          shared ? "Send to all" : running ? "Queue follow-up" : "Send message"
-        }
-        title={
-          shared
-            ? "Send to all (⌘ Enter)"
-            : running
-              ? "Queue follow-up"
-              : "Send message (Enter)"
-        }
-        onClick={submit}
-      >
-        {shared ? (
-          <>
-            <Radio />
-            <span>Send to all</span>
-            <kbd>⌘ ↵</kbd>
-          </>
-        ) : running ? (
-          <Clock3 />
-        ) : (
-          <ArrowUp />
-        )}
-      </button>
+          title={
+            shared
+              ? "Send to all (⌘ Enter)"
+              : running
+                ? "Queue follow-up"
+                : "Send message (Enter)"
+          }
+          onClick={submit}
+        >
+          {shared ? (
+            <>
+              <Radio />
+              <span>Send to all</span>
+              <kbd>⌘ ↵</kbd>
+            </>
+          ) : running ? (
+            <Clock3 />
+          ) : (
+            <ArrowUp />
+          )}
+        </button>
+      </div>
+      <AgentOptions {...{ agent, settings, change, models, shared, upload }} />
     </div>
   );
 }
@@ -142,7 +165,16 @@ const renderers = {
   h2: "strong",
   h3: "strong",
 };
-const Message = memo(function Message({ role, text, time, agent, Logo }) {
+const Message = memo(function Message({
+  role,
+  text,
+  time,
+  agent,
+  Logo,
+  model,
+  effort,
+  imageCount,
+}) {
   const [copied, copy] = useState(false);
   if (role === "activity")
     return (
@@ -191,6 +223,18 @@ const Message = memo(function Message({ role, text, time, agent, Logo }) {
           </Markdown>
         )}
       </div>
+      {(model || effort || imageCount > 0) && (
+        <small className="turn-caption">
+          {[
+            model,
+            effort && effort + " effort",
+            imageCount &&
+              imageCount + (imageCount === 1 ? " image" : " images"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </small>
+      )}
     </div>
   );
 });
@@ -350,6 +394,13 @@ export default function Chats({
     drafts.delete("broadcast-" + current.id);
     report("");
   }
+  const [connectorView, inspect] = useState(null);
+  const [models, setModels] = useState([]);
+  useEffect(() => {
+    api("models")
+      .then(setModels)
+      .catch(() => {});
+  }, []);
   const [meta, saveMeta] = useSetting("relay.preferences", {});
   const [mode, filter] = useState("All");
   const [q, search] = useState(repo || "");
@@ -485,7 +536,7 @@ export default function Chats({
     );
     saveMeta((m) => ({ ...m, [next]: m[id] || {} }));
   }
-  async function act(id, op, body) {
+  async function act(id, op, body, images) {
     if (locks.current.has(id)) return false;
     const d = details(id);
     locks.current.add(id);
@@ -495,6 +546,9 @@ export default function Chats({
       const res = await api(op, {
         id,
         body,
+        images,
+        model: meta[id]?.model ?? d.model,
+        effort: meta[id]?.effort ?? d.effort,
         ...(op === "resume" ? { directory: d.dir, modified: d.date } : {}),
       });
       if (op === "resume") replace(id, res);
@@ -534,14 +588,16 @@ export default function Chats({
       !problems["read" + id],
   );
   const waiting = ready.filter((id) => details(id).status === "Running").length;
-  const send = (id, text) =>
-    act(id, details(id).external ? "resume" : "continue", text);
-  async function broadcast(text) {
+  const send = (id, text, images) =>
+    act(id, details(id).external ? "resume" : "continue", text, images);
+  async function broadcast(text, images) {
     if (!ready.length || broadcasting || !confirmSaved(ready)) return false;
     setBroadcast(true);
     report("");
     try {
-      const results = await Promise.all(ready.map((id) => send(id, text)));
+      const results = await Promise.all(
+        ready.map((id) => send(id, text, images)),
+      );
       const ok = results.filter(Boolean).length;
       const fail = results.length - ok;
       report(
@@ -718,6 +774,15 @@ export default function Chats({
               )}
               <Badge status={d.status} />
               <span className="grow">{d.agent}</span>
+              {!board && d.connectors?.length > 0 && (
+                <button
+                  className="chat-action"
+                  aria-expanded={connectorView === id}
+                  onClick={() => inspect(connectorView === id ? null : id)}
+                >
+                  {d.connectors.length} connectors
+                </button>
+              )}
               {!d.external && (
                 <button
                   className="chat-action"
@@ -748,6 +813,15 @@ export default function Chats({
                 </button>
               )}
             </div>
+            {!board && connectorView === id && (
+              <div className="session-servers">
+                {d.connectors?.map((x, i) => (
+                  <div key={i}>
+                    <b>{x.name}</b> · {x.status}
+                  </div>
+                ))}
+              </div>
+            )}
             {diff[id] ? (
               <pre className="patch">{diff[id]}</pre>
             ) : (
@@ -785,7 +859,16 @@ export default function Chats({
                         ? "Resume this saved chat…"
                         : "Message " + d.agent + "…"
                   }
-                  send={(text) => confirmSaved([id]) && send(id, text)}
+                  agent={d.agent}
+                  models={id.startsWith("peer:") ? [] : models}
+                  settings={{
+                    model: m.model ?? d.model,
+                    effort: m.effort ?? d.effort,
+                  }}
+                  change={(patch) => update(id, patch)}
+                  send={(text, images) =>
+                    confirmSaved([id]) && send(id, text, images)
+                  }
                 />
                 {!board && (
                   <div className="hint">
@@ -882,10 +965,15 @@ export default function Chats({
                     <div className="thread-state">
                       <Badge status={x.status} />
                       {x.hasQueue && "Queued"}
-                      {meta[x.id]?.pinned && <Pin />}
                     </div>
                   </div>
                 </button>
+                <Button
+                  label={(meta[x.id]?.pinned ? "Unpin " : "Pin ") + title(x)}
+                  active={meta[x.id]?.pinned}
+                  icon={meta[x.id]?.pinned ? PinOff : Pin}
+                  onClick={() => update(x.id, { pinned: !meta[x.id]?.pinned })}
+                />
                 <Button
                   label={
                     members.includes(x.id)

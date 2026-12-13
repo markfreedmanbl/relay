@@ -91,6 +91,9 @@ export async function hub(b) {
     op: b.op,
     id,
     body: b.body,
+    model: b.model,
+    effort: b.effort,
+    images: b.images,
     agent: b.agent,
     repo: b.repo,
     branch: b.branch,
@@ -161,7 +164,7 @@ export function companion(server, api, agents, list) {
       let raw = "";
       for await (const c of req) {
         raw += c;
-        if (raw.length > 120000) throw Error("Too large");
+        if (raw.length > 12000000) throw Error("Too large");
       }
       const b = JSON.parse(raw);
       if (b.op === "snapshot") {

@@ -4,9 +4,24 @@
 
 Relay is a personal Apple silicon desktop workspace built with Electron, React and a local Node service. It uses a native macOS window, the system traffic lights, and an NSGlassEffectView for Liquid Glass on supported macOS 26 systems, with sidebar vibrancy as a fallback. The desktop app runs locally. The browser version is optional.
 
+## Today and work accounts
+
+Today combines your inbox, upcoming events, coding sessions, pull requests and recent Notion pages. Use ⌘K to search loaded items, or open Inbox, Calendar, Notion and Saved from the sidebar. The app refreshes work feeds every two minutes while open. Saved keeps local identifiers and only displays items still in those feeds.
+
+Open **Connections → Work accounts** on the Mac. Each source is optional and read-only within Relay. You can connect one provider per source.
+
+- **Email and Calendar** can use the accounts already set up in Apple Mail and Calendar. Allow Automation when macOS prompts you. Relay requests up to 25 inbox messages and seven days of events. Apple Calendar scripting may omit recurring instances.
+- **Gmail and Google Calendar** can also connect directly. Enable the Gmail and Google Calendar APIs in a Google Cloud project, configure the OAuth audience and add yourself as a test user if needed. Create a Desktop app OAuth client, download its JSON and select it separately for each source. Relay uses PKCE and requests gmail.readonly or calendar.events.readonly. Testing credentials may expire after a week. Direct Google sync covers 25 inbox messages and up to 250 primary calendar events over seven days.
+- **Slack** requires a user OAuth token from a workspace-approved Slack app with the search:read user scope. Install the app to your workspace and enter the user token in Relay. This permission allows broad search. Relay requests the latest 30 matches each for mentions and DMs, removes duplicates and skips your own messages.
+- **Notion** requires an internal integration with read content access. Share the relevant pages with it and enter its secret in Relay. Relay shows up to 40 recently edited pages and previews text from the first 100 top-level blocks.
+
+Mail and page previews are limited to 75,000 characters. Open the original for rich content or replies where available. Relay does not send messages, change read status through the APIs, edit pages or RSVP.
+
+Connection settings are encrypted with Electron safeStorage backed by the Mac keychain. Feed contents are held in memory. Relay does not automatically send work items to agents or paired devices. Disconnect removes the local connection. Revoke provider access separately to invalidate a token. The standalone browser and device helper cannot connect work accounts.
+
 ## Mac setup
 
-Use an Apple silicon Mac with Git, GitHub CLI, Codex CLI and Claude Code installed. Relay looks for your tools in standard Homebrew, local bin and Codex app locations. Sign in to GitHub with gh auth login and to Codex with codex login. In Relay, choose Connections, then Connect next to Claude Code and sign in using the official browser flow. Relay does not need a pasted password or token. If the Mac blocks an unnotarized build, build from source using the steps below.
+Use an Apple silicon Mac with Git, GitHub CLI, Codex CLI and Claude Code installed. Relay looks for your tools in standard Homebrew, local bin and Codex app locations. Sign in to GitHub with gh auth login and to Codex with codex login. In Relay, choose Connections, then Connect next to Claude Code and sign in using the official browser flow. Claude Code does not need a pasted password or token. If the Mac blocks an unnotarized build, build from source using the steps below.
 
 To run from source, use Node 22.12+ and npm, then run the following in the repository.
 
@@ -20,6 +35,14 @@ Build a local Apple silicon application with npm run mac. The result is dist/Rel
 Choose **Shortcuts** in the sidebar or press **⌘/** to search the keyboard guide. Use ⌘N to start work, ⌘K to search and ⌘, for Connections. The desktop service binds to loopback on port 43317 and accepts requests with a per-launch app key. Session state lives in the application support folder. Stop running sessions before quitting.
 
 ## Chat and session management
+
+Choose a model and reasoning effort under the prompt in New session or in each chat. Defaults defer to the installed CLI. Relay reads visible Codex model IDs and supported efforts from the host's model cache when present. Otherwise it offers common suggestions. Claude Code offers Sonnet, Opus and Haiku aliases. Choose Custom ID for other models. Your account, CLI version and model determine which combinations work. The caption under your message records requested settings. Changes apply to the next send, including a queued turn.
+
+Use the paperclip, drop images on the composer or paste with ⌘V. Add a prompt and up to four PNG, JPEG, GIF or WebP images. Relay converts a still frame to JPEG at up to 2048 pixels on the longest edge. Shared images go to each selected recipient, with each chat's own settings. Update paired helpers before sending attachments or overrides. Relay records the attachment count in chat history. Codex receives temporary files removed after the turn and Claude Code receives images through stream input. Agents and providers may retain images in their own histories.
+
+Use the pin beside any chat to move it to the top, then select Pinned to narrow the list. Pins and chat preferences are local to this installation.
+
+**Connections → Agent connectors** lists MCP server names from the local Codex CLI and Claude Code user and project settings. Open a single Claude Code conversation to inspect connector status when reported by a Relay-run turn. Cloud-only apps, dynamic tools and all project-specific configuration may not appear. Manage MCP credentials and permissions with the provider. Work accounts are separate and do not grant tools to coding agents.
 
 **Sessions** combines local conversations and chats from online paired computers. Search by title, repository, agent or device. Pin frequent chats, rename them or archive them without deleting provider history. Select a conversation to see its messages and activity, inspect changes or send a follow-up. Enter sends and Shift+Enter inserts a line break. A running agent accepts one queued message. It runs after success and is cancelled if the preceding task stops or fails.
 

@@ -6,7 +6,9 @@ import icons from "png2icons";
 const stage = fs.mkdtempSync(path.resolve(".stage-"));
 for (const name of [
   "server.mjs",
+  "options.mjs",
   "desktop.cjs",
+  "workspace.mjs",
   "devices.mjs",
   "history.mjs",
   "public",
@@ -39,6 +41,7 @@ execFileSync("zip", [
   "devices.mjs",
   "history.mjs",
   "server.mjs",
+  "options.mjs",
 ]);
 fs.writeFileSync(
   stage + "/Relay.icns",
@@ -51,6 +54,10 @@ const out = await packager({
   electronVersion: devDependencies.electron.replace(/^\^/, ""),
   electronZipDir: process.env.ELECTRON_ZIP_DIR,
   name: "Relay",
+  extendInfo: {
+    NSAppleEventsUsageDescription:
+      "Relay reads your inbox and calendar only when you connect Mail or Calendar.",
+  },
   appBundleId: "app.relay.workspace",
   icon: stage + "/Relay.icns",
   out: "dist",

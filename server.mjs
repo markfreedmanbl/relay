@@ -1,3 +1,5 @@
+import { options, prepareTurn, models, connectors } from "./options.mjs";
+const followups = new Map();
 import { hub, devices, combined, companion } from "./devices.mjs";
 import { history, readLocal } from "./history.mjs";
 import http from "node:http";
@@ -162,7 +164,11 @@ const list = () =>
       live(x.thread) ? { ...x, status: "Running" } : x,
     ),
   ].sort((a, b) => b.date.localeCompare(a.date));
-function launch(s, prompt) {
+function launch(s, prompt, settings) {
+  const { model, effort, images } = settings;
+  s.model = model;
+  s.effort = effort;
+  let turn;
   s.status = "Running";
   s.date = new Date().toISOString();
   s.messages ??= s.log ? [{ role: "activity", text: s.log }] : [];
@@ -184,6 +190,11 @@ function launch(s, prompt) {
     }
   }
   message("user", prompt);
+  Object.assign(s.messages.at(-1), {
+    model,
+    effort,
+    imageCount: images.length,
+  });
   s.log += "\n› " + prompt + "\n";
   save();
   const append = (line, role = "activity") => {
@@ -212,19 +223,23 @@ function launch(s, prompt) {
       );
     }
     const isCodex = s.agent === "Codex";
+    turn = prepareTurn(isCodex, settings, prompt);
     const args = isCodex
       ? [
           "exec",
+          ...turn.flags,
           "--sandbox",
           "workspace-write",
           "--json",
           ...(ephemeral ? ["--ephemeral"] : []),
           ...(s.imported ? ["--skip-git-repo-check"] : []),
           ...(s.thread && !ephemeral ? ["resume", s.thread] : []),
+          ...turn.attachments,
           "-",
         ]
       : [
           "-p",
+          ...turn.flags,
           "--verbose",
           "--output-format",
           "stream-json",
@@ -245,11 +260,20 @@ function launch(s, prompt) {
       env,
     });
     child.stdin.on("error", () => {});
-    child.stdin.end(prompt);
+    child.stdin.end(turn.input);
     readline.createInterface({ input: child.stderr }).on("line", append);
     readline.createInterface({ input: child.stdout }).on("line", (line) => {
       try {
         const e = JSON.parse(line);
+        if (
+          e.type === "system" &&
+          e.subtype === "init" &&
+          Array.isArray(e.mcp_servers)
+        )
+          s.connectors = e.mcp_servers.map(({ name, status }) => ({
+            name,
+            status,
+          }));
         s.thread = e.thread_id || e.session_id || s.thread;
         const blocks = Array.isArray(e.message?.content)
           ? e.message.content
@@ -304,12 +328,15 @@ function launch(s, prompt) {
       append(e.message, "activity");
     })
     .finally(() => {
+      turn?.cleanup();
       children.delete(s.id);
       s.date = new Date().toISOString();
       const next = s.queued;
+      const prefs = followups.get(s.id);
+      followups.delete(s.id);
       delete s.queued;
       if (next && s.status === "Completed") {
-        launch(s, next);
+        launch(s, next, prefs);
         return;
       }
       if (next)
@@ -364,7 +391,26 @@ function saved(id) {
 }
 const locks = new Set();
 let signing = false;
+let work;
+if (
+  process.versions.electron &&
+  process.env.RELAY_DESKTOP === "1" &&
+  process.env.RELAY_APP_KEY
+) {
+  const { safeStorage, shell } = await import("electron");
+  const { createWorkspace } = await import("./workspace.mjs");
+  work = createWorkspace({
+    home,
+    safeStorage,
+    openExternal: (url) => shell.openExternal(url),
+  });
+}
 async function api(b) {
+  if (b.op?.startsWith("work")) {
+    if (work) return work(b);
+    if (b.op === "workFeed") return { enabled: false, feeds: [] };
+    throw Error("Use the Relay desktop app for work accounts.");
+  }
   const { op, repo, number, body, title, branch } = b;
   if (
     ["pair", "disconnect", "devices", "heartbeat"].includes(op) ||
@@ -392,6 +438,8 @@ async function api(b) {
       sessions: combined(list()),
       devices: devices(),
     };
+  if (op === "models") return models(codexHome);
+  if (op === "connectors") return connectors(run);
   if (op === "sessions") return combined(list());
   if (op === "stopNative") {
     await scanActive();
@@ -435,8 +483,9 @@ async function api(b) {
         messages: x.messages,
         truncated: x.truncated,
       };
+      const settings = options(s.agent, b);
       sessions.unshift(s);
-      launch(s, body);
+      launch(s, body, settings);
       return s.id;
     } finally {
       locks.delete(x.thread);
@@ -463,8 +512,9 @@ async function api(b) {
         branch,
         log: "",
       };
+    const settings = options(s.agent, b);
     sessions.unshift(s);
-    launch(s, body);
+    launch(s, body, settings);
     return id;
   }
   if (op === "read" && b.id?.startsWith("local-")) return saved(b.id);
@@ -473,19 +523,23 @@ async function api(b) {
     if (!s) throw Error("Unknown session");
     if (op === "stop") {
       delete s.queued;
+      followups.delete(s.id);
       children.get(s.id)?.abort();
     }
     if (op === "cancelQueue") {
       delete s.queued;
+      followups.delete(s.id);
       save();
     }
     if (op === "continue") {
       if (!body?.trim()) throw Error("Enter a message");
+      const settings = options(s.agent, b);
       if (children.has(s.id)) {
         if (s.queued) throw Error("A follow-up is already queued.");
         s.queued = body;
+        followups.set(s.id, settings);
         save();
-      } else launch(s, body);
+      } else launch(s, body, settings);
       return { status: s.status, queued: !!s.queued };
     }
     if (op === "diff")
@@ -562,7 +616,7 @@ else {
     res.setHeader("Cache-Control", "no-store");
     res.setHeader(
       "Content-Security-Policy",
-      "default-src 'self'; connect-src 'self' http://127.0.0.1:43187 http://127.0.0.1:43188 http://127.0.0.1:43189 http://127.0.0.1:43190 http://127.0.0.1:43191 http://127.0.0.1:43192; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+      "default-src 'self'; img-src 'self' data:; connect-src 'self' http://127.0.0.1:43187 http://127.0.0.1:43188 http://127.0.0.1:43189 http://127.0.0.1:43190 http://127.0.0.1:43191 http://127.0.0.1:43192; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
     );
     try {
       if (

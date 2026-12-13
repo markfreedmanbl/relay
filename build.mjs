@@ -7,7 +7,7 @@ await build({
   outdir: "public",
   loader: { ".woff2": "file" },
 });
-for (const name of ["codex", "claude-color", "github"])
+for (const name of ["codex", "claude-color", "github", "notion"])
   copyFileSync(
     "node_modules/@lobehub/icons-static-svg/icons/" + name + ".svg",
     "public/" + name + ".svg",

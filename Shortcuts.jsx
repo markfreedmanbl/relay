@@ -26,7 +26,7 @@ const groups = [
       ["Send or queue in one chat", "Enter"],
       ["Insert a new line", "⇧ Enter"],
       ["Copy selected text", "⌘ C"],
-      ["Paste", "⌘ V"],
+      ["Paste text or attach an image", "⌘ V"],
       ["Undo typing", "⌘ Z"],
       ["Redo typing", "⌘ ⇧ Z"],
     ],

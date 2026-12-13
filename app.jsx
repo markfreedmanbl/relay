@@ -1,3 +1,7 @@
+import { AgentOptions, useImages, ConnectorList } from "./Options";
+import { useHub, Hub, HubDialog, Connections } from "./Hub";
+import { Sun, Inbox, CalendarDays, BookOpen, Bookmark } from "lucide-react";
+const hubPages = ["Today", "Inbox", "Calendar", "Notion", "Saved"];
 import Chats from "./Chats";
 import Shortcuts, { toggleGuide } from "./Shortcuts";
 import { Keyboard } from "lucide-react";
@@ -52,6 +56,11 @@ const A = "Active sessions",
   C = "Connections",
   agents = ["Codex", "Claude Code"];
 const icons = {
+  Today: Sun,
+  Inbox,
+  Calendar: CalendarDays,
+  Notion: BookOpen,
+  Saved: Bookmark,
   [S]: MessagesSquare,
   [B]: PanelsTopLeft,
   [P]: GitPullRequest,
@@ -100,6 +109,7 @@ function Logo({ agent }) {
   );
 }
 function App() {
+  const hub = useHub(api);
   const [chosen, selectChat] = state(localStorage.relayLast || "");
   function openChat(id) {
     selectChat(id);
@@ -116,7 +126,7 @@ function App() {
       return () => clearTimeout(t);
     }
   }, [notice]);
-  const [page, setPage] = state(O),
+  const [page, setPage] = state("Today"),
     [data, set] = state(blank),
     [dialog, show] = state(null),
     [busy, setBusy] = state(false),
@@ -157,12 +167,13 @@ function App() {
       4000,
     );
     const key = (e) => {
+      if (document.querySelector(".hub-dialog[open]")) return;
       if ((e.metaKey || e.ctrlKey) && (e.key === "/" || e.code === "Slash")) {
         e.preventDefault();
         if (!e.repeat) toggleGuide();
         return;
       }
-      if (document.getElementById("shortcuts")?.open) return;
+      if (document.querySelector("dialog[open]")) return;
 
       if (e.metaKey && e.key === "n") {
         e.preventDefault();
@@ -376,20 +387,24 @@ function App() {
           Relay
         </div>
         <nav>
+          {hubPages.map(nav)}
+          <label>Coding</label>
           {[O, S, B].map(nav)}
           <label>GitHub</label>
           {[R, P, I, W].map(nav)}
-          <label>Recent repos</label>
-          {repos.slice(0, 4).map((r, i) => (
-            <button
-              className="recent"
-              key={r.repo}
-              onClick={() => show({ type: R, x: r })}
-            >
-              <span className={"square c" + i} />
-              <b>{r.title}</b>
-            </button>
-          ))}
+          <details className="repo-fold">
+            <summary>Recent repos</summary>
+            {repos.slice(0, 4).map((r, i) => (
+              <button
+                className="recent"
+                key={r.repo}
+                onClick={() => show({ type: R, x: r })}
+              >
+                <span className={"square c" + i} />
+                <b>{r.title}</b>
+              </button>
+            ))}
+          </details>
         </nav>
         <div className="bottom">
           <button onClick={toggleGuide} aria-keyshortcuts="Meta+/">
@@ -429,8 +444,15 @@ function App() {
             <span>Search…</span>
             <kbd>⌘ K</kbd>
           </button>
-          <button className="icon" onClick={() => sync(true)} title="Refresh">
-            <RefreshCw className={busy ? "spin" : ""} />
+          <button
+            className="icon"
+            onClick={() => {
+              sync(true);
+              hub.refresh(true);
+            }}
+            title="Refresh"
+          >
+            <RefreshCw className={busy || hub.busy ? "spin" : ""} />
           </button>
           <button className="primary new" onClick={() => swap(() => start())}>
             <Plus /> New session
@@ -461,7 +483,12 @@ function App() {
                 {e}
               </p>
             ))}
-            {page === O ? (
+            {hubPages.includes(page) ? (
+              <Hub
+                key={page}
+                {...{ hub, page, go, display, greeting, data, row }}
+              />
+            ) : page === O ? (
               <>
                 <div className="hero">
                   <Landscape />
@@ -547,6 +574,8 @@ function App() {
             ) : page === C ? (
               <div className="stack">
                 <h1>Connections</h1>
+                <Connections hub={hub} />
+                <ConnectorList api={api} />
                 {devicePanel}
                 {agentList}
                 <section>
@@ -646,6 +675,7 @@ function App() {
         )}
       </main>
       <Shortcuts />
+      {hub.dialog && <HubDialog hub={hub} />}
       {notice && <Flash message={notice} />}
       {dialog && (
         <Modal
@@ -653,6 +683,7 @@ function App() {
           {...{
             dialog,
             openChat,
+            hub,
             show,
             rows,
             go,
@@ -671,6 +702,7 @@ function App() {
 }
 function Modal({
   openChat,
+  hub,
   dialog,
   show,
   rows,
@@ -694,6 +726,15 @@ function Modal({
   const [target, targetDevice] = state(
     auth[a] ? "" : devices.find((p) => p.auth[a])?.id || "",
   );
+  const [settings, configure] = state({}),
+    [models, setModels] = state([]);
+  const upload = useImages();
+  effect(() => {
+    if (type === "New session")
+      api("models")
+        .then(setModels)
+        .catch(() => {});
+  }, []);
   const selectedAuth = target
     ? devices.find((p) => p.id === target)?.auth || {}
     : auth;
@@ -735,6 +776,7 @@ function Modal({
         title,
         body,
         sha: d?.item?.head?.sha,
+        ...(op === "start" ? { ...settings, images: upload.images } : {}),
         ...(op === "start" && target ? { peer: target } : {}),
         ...extra,
       });
@@ -779,6 +821,17 @@ function Modal({
   const confirmAction = (op, label) => {
     if (window.confirm(label + " in " + repo + "?")) act(op);
   };
+  const workMatches =
+    type === "Search"
+      ? hub.items
+          .filter((x) =>
+            [x.from, x.title, x.source, x.text]
+              .join(" ")
+              .toLowerCase()
+              .includes(body.toLowerCase()),
+          )
+          .slice(0, body ? 50 : 4)
+      : [];
   const matches =
     type === "Search"
       ? Object.entries(rows).flatMap(([p, l]) =>
@@ -838,11 +891,34 @@ function Modal({
             <>
               <input
                 autoFocus
-                placeholder="Search sessions, repositories, PRs, issues and runs…"
+                placeholder="Search messages, meetings, pages, sessions and GitHub…"
                 value={body}
                 onChange={(e) => write(e.target.value)}
               />
-              <div>{matches.length ? matches : "No results"}</div>
+              <div>
+                {workMatches.map((x) => (
+                  <button
+                    key={x.source + x.id}
+                    className="item"
+                    onClick={() => {
+                      close();
+                      hub.open({ x });
+                    }}
+                  >
+                    <span className="grow">
+                      <b>{x.title}</b>
+                      <span className="meta">
+                        {x.source} · {x.from} · {x.text}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+                {matches.length
+                  ? matches
+                  : workMatches.length
+                    ? null
+                    : "No results"}
+              </div>
             </>
           ) : type === C ? (
             <>
@@ -886,6 +962,7 @@ function Modal({
                       onClick={() =>
                         swap(() => {
                           choose(v);
+                          configure({});
                           if (!selectedAuth[v])
                             targetDevice(
                               auth[v]
@@ -953,7 +1030,21 @@ function Modal({
                   onChange={(e) => setTitle(e.target.value)}
                 />
               )}
-              {textarea}
+              {task ? (
+                <div {...upload.handlers}>
+                  {textarea}
+                  <AgentOptions
+                    key={a}
+                    agent={a}
+                    settings={settings}
+                    change={(patch) => configure((v) => ({ ...v, ...patch }))}
+                    upload={upload}
+                    models={target ? [] : models}
+                  />
+                </div>
+              ) : (
+                textarea
+              )}
               {task && (
                 <p>
                   Use trusted repositories only. The agent can run commands and
@@ -972,7 +1063,9 @@ function Modal({
               ) : (
                 <button
                   className="primary"
-                  disabled={!repo || (task && !body.trim()) || busy}
+                  disabled={
+                    !repo || (task && (!body.trim() || upload.busy)) || busy
+                  }
                 >
                   {task ? "Start session" : "Create on GitHub"}
                 </button>
