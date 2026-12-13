@@ -81,6 +81,7 @@ export async function hub(b) {
       "continue",
       "diff",
       "stopNative",
+      "cancelQueue",
     ].includes(b.op)
   )
     throw Error("Unsupported device operation");
@@ -179,6 +180,7 @@ export function companion(server, api, agents, list) {
           "continue",
           "diff",
           "stopNative",
+          "cancelQueue",
         ].includes(b.op) ||
         b.peer ||
         b.id?.startsWith("peer:")

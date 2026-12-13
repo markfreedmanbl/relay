@@ -109,3 +109,7 @@
   --space-15: 15px;
   --space-38: 38px;
 }
+:root {
+  --blue-strong: hsl(218 75% 38%);
+  --amber-strong: hsl(36 80% 28%);
+}

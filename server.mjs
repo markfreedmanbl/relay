@@ -39,7 +39,28 @@ function save() {
   fs.writeFileSync(db + ".tmp", JSON.stringify(sessions), { mode: 0o600 });
   fs.renameSync(db + ".tmp", db);
 }
-for (const s of sessions) if (s.status === "Running") s.status = "Interrupted";
+// Older Relay builds stored a flat log. Preserve it as an excerpt without guessing who produced each line.
+for (const s of sessions)
+  if (!s.messages && s.log) {
+    s.messages = s.log
+      .trim()
+      .split(/\n(?=› )/)
+      .flatMap((turn) => {
+        if (!turn.startsWith("› ")) return [{ role: "activity", text: turn }];
+        const [first, ...rest] = turn.split("\n");
+        return [
+          { role: "user", text: first.slice(2) },
+          ...(rest.length
+            ? [{ role: "legacy", text: rest.join("\n").trim() }]
+            : []),
+        ];
+      });
+  }
+for (const s of sessions)
+  if (s.status === "Running") {
+    s.status = "Interrupted";
+    delete s.queued;
+  }
 const children = new Map();
 const claude =
   !process.env.RELAY_DESKTOP && fs.existsSync("node_modules/.bin/claude")
@@ -133,7 +154,10 @@ function load(force) {
 }
 const list = () =>
   [
-    ...sessions.map(({ log, dir, ...s }) => s),
+    ...sessions.map(({ log, dir, messages, queued, ...s }) => ({
+      ...s,
+      hasQueue: !!queued,
+    })),
     ...history(sessions).map((x) =>
       live(x.thread) ? { ...x, status: "Running" } : x,
     ),
@@ -141,9 +165,29 @@ const list = () =>
 function launch(s, prompt) {
   s.status = "Running";
   s.date = new Date().toISOString();
+  s.messages ??= s.log ? [{ role: "activity", text: s.log }] : [];
+  function message(role, text) {
+    if (!text) return;
+    s.messages.push({
+      role,
+      text: String(text).slice(-150000),
+      time: new Date().toISOString(),
+    });
+    let bytes = 0;
+    for (let i = s.messages.length - 1; i >= 0; i--) {
+      bytes += s.messages[i].text.length;
+      if (bytes > 300000 || s.messages.length - i > 600) {
+        s.messages.splice(0, i + 1);
+        s.truncated = true;
+        break;
+      }
+    }
+  }
+  message("user", prompt);
   s.log += "\n› " + prompt + "\n";
   save();
-  const append = (line) => {
+  const append = (line, role = "activity") => {
+    message(role, line);
     s.log = (s.log + line + "\n").slice(-150000);
   };
   const controller = new AbortController();
@@ -193,6 +237,8 @@ function launch(s, prompt) {
     delete env.RELAY_DESKTOP;
     delete env.GH_TOKEN;
     delete env.GITHUB_TOKEN;
+    let lastReply = "",
+      providerError = "";
     const child = spawn(isCodex ? "codex" : claude, args, {
       cwd: s.dir,
       signal: controller.signal,
@@ -205,14 +251,37 @@ function launch(s, prompt) {
       try {
         const e = JSON.parse(line);
         s.thread = e.thread_id || e.session_id || s.thread;
-        const msg =
-          e.item?.text ||
-          e.item?.command ||
-          e.error?.message ||
-          e.message?.content?.map?.((x) => x.text || x.name).join(" ") ||
-          e.result ||
-          (typeof e.message === "string" ? e.message : "");
-        if (msg) append(msg);
+        const blocks = Array.isArray(e.message?.content)
+          ? e.message.content
+          : [];
+        const text =
+          e.item?.type === "agent_message"
+            ? e.item.text
+            : e.type === "assistant"
+              ? blocks
+                  .filter((x) => x.type === "text")
+                  .map((x) => x.text)
+                  .join("\n")
+              : "";
+        if (e.type === "error" || e.type === "turn.failed" || e.is_error)
+          providerError =
+            e.error?.message || e.result || e.message || "Provider error";
+        if (text) {
+          lastReply = text;
+          append(text, "assistant");
+        } else if (
+          typeof e.result === "string" &&
+          !e.is_error &&
+          e.result !== lastReply
+        )
+          append(e.result, "assistant");
+        else if (e.item?.command && e.type !== "item.started")
+          append(e.item.command);
+        else if (e.item?.text && !e.item?.type)
+          append(e.item.text, "assistant");
+        for (const block of blocks)
+          if (block.type === "tool_use") append(block.name);
+        if (e.type === "turn.completed") providerError = "";
       } catch {
         append(line);
       }
@@ -226,14 +295,28 @@ function launch(s, prompt) {
             : reject(Error("Agent exited with code " + code)),
         ),
     );
+    if (controller.signal.aborted) throw Error("Stopped");
+    if (providerError) throw Error(String(providerError));
     s.status = "Completed";
   })()
     .catch((e) => {
       s.status = controller.signal.aborted ? "Stopped" : "Failed";
-      append(e.message);
+      append(e.message, "activity");
     })
     .finally(() => {
       children.delete(s.id);
+      s.date = new Date().toISOString();
+      const next = s.queued;
+      delete s.queued;
+      if (next && s.status === "Completed") {
+        launch(s, next);
+        return;
+      }
+      if (next)
+        message(
+          "activity",
+          "Queued message cancelled because the previous run did not finish successfully.",
+        );
       save();
     });
 }
@@ -349,6 +432,8 @@ async function api(b) {
         repo: x.repo,
         title: x.title,
         log: x.log,
+        messages: x.messages,
+        truncated: x.truncated,
       };
       sessions.unshift(s);
       launch(s, body);
@@ -386,16 +471,30 @@ async function api(b) {
   if (b.id) {
     const s = sessions.find((s) => s.id === b.id);
     if (!s) throw Error("Unknown session");
-    if (op === "stop") children.get(s.id)?.abort();
-    if (op === "continue" && !children.has(s.id) && body?.trim())
-      launch(s, body);
+    if (op === "stop") {
+      delete s.queued;
+      children.get(s.id)?.abort();
+    }
+    if (op === "cancelQueue") {
+      delete s.queued;
+      save();
+    }
+    if (op === "continue") {
+      if (!body?.trim()) throw Error("Enter a message");
+      if (children.has(s.id)) {
+        if (s.queued) throw Error("A follow-up is already queued.");
+        s.queued = body;
+        save();
+      } else launch(s, body);
+      return { status: s.status, queued: !!s.queued };
+    }
     if (op === "diff")
       return (
         (await run("git", ["status", "--short"], { cwd: s.dir })) +
         "\n" +
         (await run("git", ["diff", "HEAD"], { cwd: s.dir }))
       );
-    return s;
+    return { ...s, supportsQueue: true };
   }
   if (
     !/^[\w.-]+\/[\w.-]+$/.test(repo) ||

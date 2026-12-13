@@ -19,6 +19,16 @@ Build a local Apple silicon application with npm run mac. The result is dist/Rel
 
 Use ⌘N to start work, ⌘K to search and ⌘, for Connections. The desktop service binds to loopback on port 43317 and accepts requests with a per-launch app key. Session state lives in the application support folder. Stop running sessions before quitting.
 
+## Chat and session management
+
+**Sessions** combines local conversations and chats from online paired computers. Search by title, repository, agent or device. Pin frequent chats, rename them or archive them without deleting provider history. Select a conversation to see its messages and activity, inspect changes or send a follow-up. Enter sends and Shift+Enter inserts a line break. A running agent accepts one queued message. It runs after success and is cancelled if the preceding task stops or fails.
+
+**Chat board** puts several conversations side by side. Drag sessions from the list or use the plus button. Drag a card by its header to reorder. Create named boards with the plus beside the board selector. Removing a card or clearing a board leaves the agents running. Each chat has its own message field. Click a recipient checkbox to exclude a chat from shared prompts.
+
+Press **⌘⇧B** on a board to focus the shared composer and **⌘Enter** to send to checked, available sessions. Use Ctrl instead of Command on other platforms. Read-only, offline and already queued chats are skipped. Saved sessions require confirmation before resuming in their original project directories. Review the recipient count before sending. Avoid asking multiple agents to edit the same files concurrently.
+
+Board membership, titles, pins and archive preferences are local to this installation. Drafts last until the app or page closes. Temporary device links change on re-pairing, so re-add any disconnected cards from a previous pairing. Update the companion on other computers for queue support.
+
 ## Existing sessions and other computers
 
 Relay discovers top-level JSONL conversations under the local Codex sessions and Claude projects directories. Saved conversations with a usable ID and an existing directory offer **Resume in original project**. Wait for the original session to go idle and close that client before resuming. The new turn runs with the original conversation ID and may edit the existing directory. The app displays sampled user and assistant text. It does not infer process status from file timestamps.

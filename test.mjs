@@ -26,7 +26,8 @@ test("private API, local history and session lifecycle with isolated CLI fixture
  read line
  echo '{"type":"thread.started","thread_id":"test"}'
  echo '{"item":{"text":"test reply"}}'
- if [ "$line" = "wait" ]; then exec sleep 20; fi`,
+ if [ "$line" = "wait" ]; then exec sleep 20; fi
+ if [ "$line" = "slow" ]; then sleep 0.55; fi`,
   );
   fs.mkdirSync(tmp + "/sessions");
   fs.writeFileSync(
@@ -98,12 +99,47 @@ test("private API, local history and session lifecycle with isolated CLI fixture
   const session = await api("read", { id });
   assert.equal(session.status, "Completed");
   assert.match(session.log, /test reply/);
+  assert.equal(
+    session.messages.find((m) => m.role === "user").text,
+    "first task",
+  );
+  assert.equal(
+    session.messages.find((m) => m.role === "assistant").text,
+    "test reply",
+  );
+  assert.equal(
+    (await api("sessions")).some((s) => s.messages || s.log || s.dir),
+    false,
+  );
+  await api("continue", { id, body: "slow" });
+  assert.equal((await api("continue", { id, body: "next" })).queued, true);
+  assert.match(
+    (await api("continue", { id, body: "third" })).error,
+    /already queued/,
+  );
+  await sleep(950);
+  const finished = await api("read", { id });
+  assert.equal(finished.status, "Completed");
+  assert.deepEqual(
+    finished.messages.filter((m) => m.role === "user").map((m) => m.text),
+    ["first task", "slow", "next"],
+  );
   await api("continue", { id, body: "wait" });
+  await api("continue", { id, body: "cancel me" });
+  await api("cancelQueue", { id });
+  assert.equal((await api("read", { id })).queued, undefined);
+  await api("continue", { id, body: "do not run" });
   await sleep(150);
   assert.equal((await api("read", { id })).status, "Running");
   await api("stop", { id });
   await sleep(100);
-  assert.equal((await api("read", { id })).status, "Stopped");
+  const stopped = await api("read", { id });
+  assert.equal(stopped.status, "Stopped");
+  assert.equal(stopped.queued, undefined);
+  assert.equal(
+    stopped.messages.some((m) => m.text === "do not run"),
+    false,
+  );
 });
 
 test("device routing isolates sessions, validates pairing and handles disconnect", async () => {

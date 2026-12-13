@@ -49,6 +49,7 @@ function parse({ file, agent, size, date }, full) {
   } finally {
     fs.closeSync(fd);
   }
+  const messages = [];
   let title = "",
     dir = "",
     thread = "",
@@ -72,6 +73,12 @@ function parse({ file, agent, size, date }, full) {
         : content;
       if (typeof msg !== "string" || !msg) continue;
       if (isUser && !title) title = msg.slice(0, 150);
+      if (full)
+        messages.push({
+          role: isUser ? "user" : "assistant",
+          text: msg,
+          time: e.timestamp,
+        });
       log += (isUser ? "› " : "") + msg + "\n";
     } catch {}
   }
@@ -86,7 +93,14 @@ function parse({ file, agent, size, date }, full) {
     repo: path.basename(dir || "Local"),
     status: "Saved log",
     external: true,
-    ...(full ? { dir, log: log || "No text in the sampled log." } : {}),
+    ...(full
+      ? {
+          dir,
+          messages,
+          truncated: size > 288000,
+          log: log || "No text in the sampled log.",
+        }
+      : {}),
   };
 }
 export function history(sessions) {

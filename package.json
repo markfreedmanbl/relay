@@ -1,6 +1,6 @@
 {
   "name": "relay",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Relay desktop for coding agents and GitHub",
   "main": "desktop.cjs",
   "scripts": {
@@ -24,7 +24,8 @@
     "lucide-react": "^1.91.0",
     "prettier": "^3.10.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0"
   },
   "devDependencies": {
     "@electron/packager": "^20.3.1",

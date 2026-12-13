@@ -1,3 +1,6 @@
+import Chats from "./Chats";
+import { PanelsTopLeft, MessagesSquare } from "lucide-react";
+const B = "Chat board";
 import Devices from "./Bridge";
 const mac = location.search === "?mac";
 if (mac) document.documentElement.classList.add("mac");
@@ -47,7 +50,8 @@ const A = "Active sessions",
   C = "Connections",
   agents = ["Codex", "Claude Code"];
 const icons = {
-  [S]: SquareTerminal,
+  [S]: MessagesSquare,
+  [B]: PanelsTopLeft,
   [P]: GitPullRequest,
   [I]: CircleDot,
   [R]: BookMarked,
@@ -94,6 +98,15 @@ function Logo({ agent }) {
   );
 }
 function App() {
+  const [chosen, selectChat] = state(localStorage.relayLast || "");
+  function openChat(id) {
+    selectChat(id);
+    go(S);
+  }
+  async function refreshChats() {
+    const sessions = await api("sessions");
+    set((d) => ({ ...d, sessions }));
+  }
   const [notice, notify] = state("");
   effect(() => {
     if (notice) {
@@ -225,7 +238,7 @@ function App() {
       <button
         key={p + (x.id || x.repo + x.number)}
         className={"item " + (p === W ? "workflow" : "")}
-        onClick={() => show({ type: p, x })}
+        onClick={() => (p === S ? openChat(x.id) : show({ type: p, x }))}
       >
         {x.agent ? (
           <Logo agent={x.agent} />
@@ -354,7 +367,7 @@ function App() {
           Relay
         </div>
         <nav>
-          {[O, S].map(nav)}
+          {[O, S, B].map(nav)}
           <label>GitHub</label>
           {[R, P, I, W].map(nav)}
           <label>Recent repos</label>
@@ -410,207 +423,214 @@ function App() {
             <Plus /> New session
           </button>
         </header>
-        <article>
-          {[error, ...data.errors].filter(Boolean).map((e) => (
-            <p className="error" key={e}>
-              {e}
-            </p>
-          ))}
-          {page === O ? (
-            <>
-              <div className="hero">
-                <Landscape />
-                <div className="fade" />
-                <div className="greet">
-                  <div>
-                    {new Date().toLocaleDateString("en-US", {
-                      weekday: "long",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </div>
-                  <h1>
-                    Good {greeting}, {display}
-                  </h1>
-                  <span>Here’s what’s happening in your workspace.</span>
-                </div>
-              </div>
-              <div className="metrics">
-                {[S, P, I, R].map((p, i) => {
-                  const Icon = icons[p];
-                  return (
-                    <button
-                      key={p}
-                      onPointerMove={tilt}
-                      onPointerLeave={(e) =>
-                        (e.currentTarget.style.transform = "")
-                      }
-                      onClick={() => go(p)}
-                    >
-                      <div className={"tile c" + i}>
-                        <Icon />
-                      </div>
-                      <div>
-                        <span>{[A, "Open PRs", "Open issues", R][i]}</span>
-                        {data.time ? (
-                          <Count n={counts[p] ?? "–"} />
-                        ) : (
-                          <strong className="ghost" />
-                        )}
-                      </div>
-                      <ChevronRight />
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="columns">
-                <div className="stack">
-                  {sessions.length > 0 && (
-                    <section>
-                      {heading(S, "Recent sessions")}
-                      {sessions.slice(0, 3).map((x) => row(S, x))}
-                    </section>
-                  )}
-                  <section>
-                    {heading(P)}
-                    {prs.length ? prs.slice(0, 7).map((x) => row(P, x)) : empty}
-                  </section>
-                </div>
-                <div className="stack">
-                  {agentList}
-                  <section>
-                    {heading(W, "Workflow runs")}
-                    <div className="repoLine">
-                      <BookMarked />
-                      {current}
+        {page === S || page === B ? (
+          <Chats
+            {...{
+              sessions,
+              chosen,
+              selectChat,
+              api,
+              go,
+              start,
+              notify,
+              Logo,
+              format,
+              auth,
+              refreshChats,
+              repo,
+            }}
+            board={page === B}
+          />
+        ) : (
+          <article>
+            {[error, ...data.errors].filter(Boolean).map((e) => (
+              <p className="error" key={e}>
+                {e}
+              </p>
+            ))}
+            {page === O ? (
+              <>
+                <div className="hero">
+                  <Landscape />
+                  <div className="fade" />
+                  <div className="greet">
+                    <div>
+                      {new Date().toLocaleDateString("en-US", {
+                        weekday: "long",
+                        month: "long",
+                        day: "numeric",
+                      })}
                     </div>
-                    {runError ? (
-                      <p className="error">{runError}</p>
-                    ) : runLoading && !runs.length ? (
-                      <Loading n={4} />
-                    ) : runs.length ? (
-                      runs.slice(0, 4).map((x) => row(W, x))
-                    ) : (
-                      empty
-                    )}
-                  </section>
-                </div>
-              </div>
-            </>
-          ) : page === C ? (
-            <div className="stack">
-              <h1>Connections</h1>
-              {devicePanel}
-              {agentList}
-              <section>
-                <div className="agent">
-                  <img src="/github.svg" width="28" />
-                  <div>
-                    <b>GitHub</b>
-                    <span className="meta">
-                      {login || "Run gh auth login, then refresh."}
-                    </span>
+                    <h1>
+                      Good {greeting}, {display}
+                    </h1>
+                    <span>Here’s what’s happening in your workspace.</span>
                   </div>
                 </div>
-              </section>
-              <section className="pad">
-                <h2>Workspace</h2>
-                <p>
-                  New tasks get their own checkout. Saved sessions resume in the
-                  original project. Only resume idle conversations on trusted
-                  devices.{" "}
-                  {auth.ephemeral &&
-                    "Codex runs in ephemeral mode because its home directory is read-only."}
-                </p>
-                <label>
-                  Display name
-                  <input
-                    value={name}
-                    placeholder={display}
-                    onChange={(e) => {
-                      setName(e.target.value);
-                      localStorage.relayName = e.target.value;
-                    }}
-                  />
-                </label>
-              </section>
-            </div>
-          ) : (
-            <>
-              <div className="heading">
-                <h1>{page}</h1>
-                {[P, I].includes(page) && (
-                  <button className="light" onClick={create}>
-                    <Plus />
-                    {page === I ? "New issue" : "New pull request"}
-                  </button>
-                )}
-              </div>
-              <div className="filters">
-                <div className="filter">
-                  <input
-                    placeholder={"Filter " + page.toLowerCase() + "…"}
-                    value={q}
-                    onChange={(e) => query(e.target.value)}
-                  />
-                  {q && (
-                    <button
-                      aria-label="Clear filter"
-                      onClick={(e) => {
-                        const field = e.currentTarget.previousSibling;
-                        dissolve(field);
-                        query("");
-                        field.focus();
+                <div className="metrics">
+                  {[S, P, I, R].map((p, i) => {
+                    const Icon = icons[p];
+                    return (
+                      <button
+                        key={p}
+                        onPointerMove={tilt}
+                        onPointerLeave={(e) =>
+                          (e.currentTarget.style.transform = "")
+                        }
+                        onClick={() => go(p)}
+                      >
+                        <div className={"tile c" + i}>
+                          <Icon />
+                        </div>
+                        <div>
+                          <span>{[A, "Open PRs", "Open issues", R][i]}</span>
+                          {data.time ? (
+                            <Count n={counts[p] ?? "–"} />
+                          ) : (
+                            <strong className="ghost" />
+                          )}
+                        </div>
+                        <ChevronRight />
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="columns">
+                  <div className="stack">
+                    {sessions.length > 0 && (
+                      <section>
+                        {heading(S, "Recent sessions")}
+                        {sessions.slice(0, 3).map((x) => row(S, x))}
+                      </section>
+                    )}
+                    <section>
+                      {heading(P)}
+                      {prs.length
+                        ? prs.slice(0, 7).map((x) => row(P, x))
+                        : empty}
+                    </section>
+                  </div>
+                  <div className="stack">
+                    {agentList}
+                    <section>
+                      {heading(W, "Workflow runs")}
+                      <div className="repoLine">
+                        <BookMarked />
+                        {current}
+                      </div>
+                      {runError ? (
+                        <p className="error">{runError}</p>
+                      ) : runLoading && !runs.length ? (
+                        <Loading n={4} />
+                      ) : runs.length ? (
+                        runs.slice(0, 4).map((x) => row(W, x))
+                      ) : (
+                        empty
+                      )}
+                    </section>
+                  </div>
+                </div>
+              </>
+            ) : page === C ? (
+              <div className="stack">
+                <h1>Connections</h1>
+                {devicePanel}
+                {agentList}
+                <section>
+                  <div className="agent">
+                    <img src="/github.svg" width="28" />
+                    <div>
+                      <b>GitHub</b>
+                      <span className="meta">
+                        {login || "Run gh auth login, then refresh."}
+                      </span>
+                    </div>
+                  </div>
+                </section>
+                <section className="pad">
+                  <h2>Workspace</h2>
+                  <p>
+                    New tasks get their own checkout. Saved sessions resume in
+                    the original project. Only resume idle conversations on
+                    trusted devices.{" "}
+                    {auth.ephemeral &&
+                      "Codex runs in ephemeral mode because its home directory is read-only."}
+                  </p>
+                  <label>
+                    Display name
+                    <input
+                      value={name}
+                      placeholder={display}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        localStorage.relayName = e.target.value;
                       }}
-                    >
-                      <X />
+                    />
+                  </label>
+                </section>
+              </div>
+            ) : (
+              <>
+                <div className="heading">
+                  <h1>{page}</h1>
+                  {[P, I].includes(page) && (
+                    <button className="light" onClick={create}>
+                      <Plus />
+                      {page === I ? "New issue" : "New pull request"}
                     </button>
                   )}
                 </div>
-                {page !== R && (
-                  <select
-                    value={page === W ? current : repo}
-                    onChange={(e) => filter(e.target.value)}
-                  >
-                    {page !== W && <option value="">All repositories</option>}
-                    {[
-                      ...new Set([
-                        ...repos.map((r) => r.repo),
-                        ...rows[page].map((r) => r.repo),
-                      ]),
-                    ].map((r) => (
-                      <option key={r}>{r}</option>
-                    ))}
-                  </select>
-                )}
-              </div>
-              {page === S && (
-                <div className="heading">
-                  <span>
-                    {devices.length} paired · {sessions.length} sessions
-                  </span>
-                  <button className="light" onClick={() => go(C)}>
-                    Manage devices
-                  </button>
-                </div>
-              )}
-              {page === S && !sessions.length && agentList}
-              <section>
-                {page === W && runError ? (
-                  <p className="error">{runError}</p>
-                ) : results?.length ? (
-                  results.map((x) => row(page, x))
-                ) : page === S && !sessions.length ? (
-                  <div className="empty">
-                    Start a session to track its output and changes here.
+                <div className="filters">
+                  <div className="filter">
+                    <input
+                      placeholder={"Filter " + page.toLowerCase() + "…"}
+                      value={q}
+                      onChange={(e) => query(e.target.value)}
+                    />
+                    {q && (
+                      <button
+                        aria-label="Clear filter"
+                        onClick={(e) => {
+                          const field = e.currentTarget.previousSibling;
+                          dissolve(field);
+                          query("");
+                          field.focus();
+                        }}
+                      >
+                        <X />
+                      </button>
+                    )}
                   </div>
-                ) : (
-                  empty
-                )}
-              </section>
-            </>
-          )}
-        </article>
+                  {page !== R && (
+                    <select
+                      value={page === W ? current : repo}
+                      onChange={(e) => filter(e.target.value)}
+                    >
+                      {page !== W && <option value="">All repositories</option>}
+                      {[
+                        ...new Set([
+                          ...repos.map((r) => r.repo),
+                          ...rows[page].map((r) => r.repo),
+                        ]),
+                      ].map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <section>
+                  {page === W && runError ? (
+                    <p className="error">{runError}</p>
+                  ) : results?.length ? (
+                    results.map((x) => row(page, x))
+                  ) : (
+                    empty
+                  )}
+                </section>
+              </>
+            )}
+          </article>
+        )}
       </main>
       {notice && <Flash message={notice} />}
       {dialog && (
@@ -618,6 +638,7 @@ function App() {
           key={JSON.stringify(dialog)}
           {...{
             dialog,
+            openChat,
             show,
             rows,
             go,
@@ -635,6 +656,7 @@ function App() {
   );
 }
 function Modal({
+  openChat,
   dialog,
   show,
   rows,
@@ -654,8 +676,7 @@ function Modal({
     [body, write] = state(dialog.body || ""),
     [title, setTitle] = state(""),
     [a, choose] = state(agent),
-    [repo, select] = state(dialog.repo || x.repo || repos[0]?.repo),
-    [diff, setDiff] = state(null);
+    [repo, select] = state(dialog.repo || x.repo || repos[0]?.repo);
   const [target, targetDevice] = state(
     auth[a] ? "" : devices.find((p) => p.auth[a])?.id || "",
   );
@@ -681,15 +702,11 @@ function Modal({
     task = type === "New session",
     creating = type.startsWith("New ");
   const fetchData = () =>
-    api(type === S ? "read" : type === W ? "jobs" : "detail", { ...x, pr })
+    api(type === W ? "jobs" : "detail", { ...x, pr })
       .then(detail)
       .catch((e) => warn(e.message));
   effect(() => {
-    if ([S, W, P, I].includes(type)) fetchData();
-    if (type === S) {
-      const t = setInterval(fetchData, 2000);
-      return () => clearInterval(t);
-    }
+    if ([W, P, I].includes(type)) fetchData();
   }, []);
   async function act(op, extra = {}) {
     wait(true);
@@ -708,12 +725,11 @@ function Modal({
         ...extra,
       });
       if (op === "merge" && !res.merged) throw Error(res.message);
-      if (op === "start" || op === "resume") show({ type: S, x: { id: res } });
+      if (op === "start") openChat(res);
       else if (op === "signIn") {
         notify("Claude Code signed in");
         close();
-      } else if (op === "diff") setDiff(res || "No local changes");
-      else if (["continue", "stop", "comment", "review"].includes(op)) {
+      } else if (["comment", "review"].includes(op)) {
         write("");
         await fetchData();
       } else close();
@@ -739,7 +755,7 @@ function Modal({
             rerun: "Workflow requested",
           }[op],
         );
-      if (op !== "diff") sync(true);
+      sync(true);
     } catch (e) {
       warn(e.message);
     } finally {
@@ -965,95 +981,6 @@ function Modal({
                 New session
               </button>
             </>
-          ) : type === S ? (
-            d ? (
-              <>
-                <b>
-                  {d.agent} · {d.status}
-                </b>
-                <span>
-                  {d.device || "Relay host"} · {d.repo}{" "}
-                  {d.branch && "/ " + d.branch}
-                </span>
-                <pre>{d.log}</pre>
-                <code>{d.dir}</code>
-                {d.external ? (
-                  <>
-                    <p>
-                      Saved transcript · Updated {format(d.date)}.{" "}
-                      {d.canResume
-                        ? "Confirm that the original session is idle before sending your next prompt."
-                        : "Live control is unavailable for this session."}
-                    </p>
-                    {d.canStop && (
-                      <button
-                        className="light"
-                        onClick={() =>
-                          window.confirm(
-                            "Stop this Claude background session?",
-                          ) && act("stopNative")
-                        }
-                      >
-                        Stop background session
-                      </button>
-                    )}
-                    {d.canResume && (
-                      <>
-                        {textarea}
-                        <button
-                          disabled={!body.trim()}
-                          className="primary"
-                          onClick={() =>
-                            window.confirm(
-                              "Resume in " +
-                                d.dir +
-                                "? The agent may edit this project. Only continue if the original session is idle.",
-                            ) &&
-                            act("resume", {
-                              directory: d.dir,
-                              modified: d.date,
-                            })
-                          }
-                        >
-                          Resume in original project
-                        </button>
-                      </>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <div className="choices">
-                      {d.status === "Running" && (
-                        <button className="light" onClick={() => act("stop")}>
-                          Stop session
-                        </button>
-                      )}
-                      <button className="light" onClick={() => act("diff")}>
-                        View changes
-                      </button>
-                    </div>
-                    {diff && <pre>{diff}</pre>}
-                    {d.status !== "Running" && (
-                      <>
-                        {textarea}
-                        <button
-                          disabled={!body.trim()}
-                          className="primary"
-                          onClick={() => act("continue")}
-                        >
-                          {(d.ephemeral ?? auth.ephemeral) &&
-                          d.agent === "Codex"
-                            ? "Run in same checkout"
-                            : "Send follow-up"}
-                        </button>
-                      </>
-                    )}
-                  </>
-                )}
-              </>
-            ) : (
-              loading
-            )
           ) : type === W ? (
             d ? (
               <>
